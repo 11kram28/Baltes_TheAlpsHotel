@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.Icons.Outlined
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Card
@@ -113,7 +114,6 @@ fun Homepage(modifier: Modifier = Modifier) {
                         text = "The Alps Hotel",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
-
                     )
                     Image(
                         painter = painterResource(R.drawable.france_national_flag),
@@ -121,14 +121,14 @@ fun Homepage(modifier: Modifier = Modifier) {
                         modifier = Modifier.width(40.dp)
                     )
                 }
-            }
 
-            // right side: user icon
-            Icon(
-                imageVector = Outlined.Person,
-                contentDescription = "User Icon",
-                modifier = Modifier.width(40.dp)
-            )
+                // right side: user icon
+                Icon(
+                    imageVector = Outlined.Person,
+                    contentDescription = "User Icon",
+                    modifier = Modifier.width(40.dp)
+                )
+            }
         }
         // Search box
         OutlinedTextField(
@@ -158,6 +158,8 @@ fun Homepage(modifier: Modifier = Modifier) {
 
 @Composable
 fun HotelCard(hotel: Hotel){
+    val singleRating = hotel.hotel_rating.toInt()
+
     Card(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -198,7 +200,7 @@ fun HotelCard(hotel: Hotel){
                         fontWeight = FontWeight.Bold
                     )
                     // Stars
-                    repeat(4){
+                    repeat(singleRating){
                         Icon(
                             imageVector = Icons.Filled.Star,
                             contentDescription = "Stars",
