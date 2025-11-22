@@ -44,30 +44,44 @@ class MainActivity : ComponentActivity() {
         setContent {
             TheAlpsHotelTheme {
                 val navController = rememberNavController()
+                var hotels by remember { mutableStateOf(emptyList<Hotel>()) }
+
+                // Load JSON from assets once
+                val context = LocalContext.current
+                LaunchedEffect(Unit) {
+                    val json = context.assets.open("hotels.json").bufferedReader().use { it.readText() }
+                    hotels = Gson().fromJson(json, Array<Hotel>::class.java).toList()
+                }
+
                 NavHost(navController = navController, startDestination = "home") {
-                    composable("home") { Homepage(navController) }
-                    composable("profile") { ProfileScreen(navController) }
+                    composable("home") {
+                        Homepage(navController = navController, hotels = hotels)
+                    }
+                    composable("profile") {
+                        ProfileScreen(navController = navController)
+                    }
+                    composable("hotels_details_screen/{hotelId}") { backStackEntry ->
+                        val hotelId = backStackEntry.arguments?.getString("hotelId")?.toInt()
+                        val hotel = hotels.find { it.hotel_id == hotelId }
+                        hotel?.let {
+                            HotelDetailsScreen(navController, it)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+// ======================
+// Homepage
+// ======================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Homepage(navController: NavController) {
-    val context = LocalContext.current
-    var hotels by remember { mutableStateOf(emptyList<Hotel>()) }
+fun Homepage(navController: NavController, hotels: List<Hotel>) {
     var searchQuery by remember { mutableStateOf("") }
-
     val filteredHotels = hotels.filter {
         it.hotel_name.contains(searchQuery, ignoreCase = true)
-    }
-
-    // Load JSON from assets
-    LaunchedEffect(Unit) {
-        val json = context.assets.open("hotels.json").bufferedReader().use { it.readText() }
-        hotels = Gson().fromJson(json, Array<Hotel>::class.java).toList()
     }
 
     Scaffold(
@@ -88,7 +102,7 @@ fun Homepage(navController: NavController) {
                             text = "The Alps Hotel",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White // text readable on green
+                            color = Color.White
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Image(
@@ -98,15 +112,12 @@ fun Homepage(navController: NavController) {
                         )
                     }
 
-                    // Clickable User Icon
                     Icon(
                         imageVector = Icons.Filled.Person,
                         contentDescription = "User Icon",
                         modifier = Modifier
                             .size(32.dp)
-                            .clickable {
-                                navController.navigate("profile")
-                            },
+                            .clickable { navController.navigate("profile") },
                         tint = Color.White
                     )
                 }
@@ -114,7 +125,6 @@ fun Homepage(navController: NavController) {
         }
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
-            // Search Box
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -125,24 +135,29 @@ fun Homepage(navController: NavController) {
                 singleLine = true
             )
 
-            // Hotel List
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(filteredHotels) { hotel ->
-                    HotelCard(hotel)
+                    HotelCard(hotel) {
+                        navController.navigate("hotels_details_screen/${hotel.hotel_id}")
+                    }
                 }
             }
         }
     }
 }
 
+// ======================
+// Hotel Card
+// ======================
 @Composable
-fun HotelCard(hotel: Hotel) {
+fun HotelCard(hotel: Hotel, onClick: () -> Unit) {
     val singleRating = hotel.hotel_rating.toInt()
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clickable { onClick() }
     ) {
         Row(
             modifier = Modifier
@@ -195,7 +210,9 @@ fun HotelCard(hotel: Hotel) {
     }
 }
 
-//Profile Screen with Back Button
+// ======================
+// Profile Screen
+// ======================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(navController: NavController) {
@@ -203,9 +220,7 @@ fun ProfileScreen(navController: NavController) {
         topBar = {
             TopAppBar(
                 title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "The Alps Hotel",
                             fontSize = 20.sp,
@@ -221,15 +236,11 @@ fun ProfileScreen(navController: NavController) {
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
             )
         }
-
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -239,9 +250,8 @@ fun ProfileScreen(navController: NavController) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
-            // Profile Image
             Image(
-                painter = painterResource(R.drawable.img20230711100511), // replace with your image resource
+                painter = painterResource(R.drawable.img20230711100511),
                 contentDescription = "Profile Picture",
                 modifier = Modifier
                     .size(130.dp)
@@ -249,26 +259,10 @@ fun ProfileScreen(navController: NavController) {
             )
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            // Name
-            Text(
-                text = "Mark Vincent Baltes",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
-            )
-
+            Text("Mark Vincent Baltes", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
-
-            // Role
-            Text(
-                text = "Developer",
-                fontSize = 18.sp,
-                color = Color.Gray
-            )
-
+            Text("Developer", fontSize = 18.sp, color = Color.Gray)
             Spacer(modifier = Modifier.height(16.dp))
-
-            // Description
             Text(
                 text = "A developer who wants creating modern, functional, and visually appealing Android applications using Kotlin and Jetpack Compose.",
                 fontSize = 16.sp,
@@ -281,23 +275,27 @@ fun ProfileScreen(navController: NavController) {
     }
 }
 
-
+// ======================
+// Hotel Details Screen
+// ======================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HotelDetailsScreen(navController: NavController, hotel: Hotel) {
     val context = LocalContext.current
     var details by remember { mutableStateOf<HotelDetails?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf("Guest Review", "Room Selection")
 
-    // Load hotel_details.<hotel_id>.json
     LaunchedEffect(hotel.hotel_id) {
         try {
-            val fileName = "hotel_details.${hotel.hotel_id}.json"
+            val fileName = "hotels_details.${hotel.hotel_id}.json"
             val json = context.assets.open(fileName).bufferedReader().use { it.readText() }
             details = Gson().fromJson(json, HotelDetails::class.java)
         } catch (e: Exception) {
             e.printStackTrace()
+        } finally {
+            isLoading = false
         }
     }
 
@@ -314,37 +312,46 @@ fun HotelDetailsScreen(navController: NavController, hotel: Hotel) {
         }
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
-            TabRow(selectedTabIndex = selectedTab) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = {
-                            Text(
-                                text = title,
-                                fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    )
+            if (isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
                 }
-            }
+            } else {
+                TabRow(selectedTabIndex = selectedTab) {
+                    tabs.forEachIndexed { index, title ->
+                        Tab(
+                            selected = selectedTab == index,
+                            onClick = { selectedTab = index },
+                            text = {
+                                Text(
+                                    text = title,
+                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        )
+                    }
+                }
 
-            when (selectedTab) {
-                0 -> GuestReviewTab(details)
-                1 -> RoomSelectionTab(details)
+                when (selectedTab) {
+                    0 -> GuestReviewTab(details)
+                    1 -> RoomSelectionTab(details)
+                }
             }
         }
     }
 }
 
-
-
-
 @Composable
 fun GuestReviewTab(details: HotelDetails?) {
     if (details == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("No data available")
         }
         return
     }
@@ -354,61 +361,118 @@ fun GuestReviewTab(details: HotelDetails?) {
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        // Ratings section
         item {
+            // Overall Ratings Section
             Text(
-                text = "Ratings",
+                "Overall Ratings",
                 fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
             )
-            Spacer(Modifier.height(8.dp))
-            details.guest_reviews.ratings_categories.forEach { category ->
-                val entry = category.entries.first()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(entry.key)
-                    Text(entry.value.toString())
+
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F8F8))
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    details.guest_reviews.ratings_categories.forEach { category ->
+                        val entry = category.entries.first()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                entry.key,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 16.sp
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    entry.value.toString(),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = Color(0xFF4CAF50)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Filled.Star,
+                                    contentDescription = "Rating",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = Color(0xFFFFC107)
+                                )
+                            }
+                        }
+                        if (category != details.guest_reviews.ratings_categories.last()) {
+                            Divider(color = Color.LightGray, thickness = 1.dp)
+                        }
+                    }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            // Guest Reviews Section
             Text(
-                text = "Guest Reviews",
+                "Guest Reviews",
                 fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
             )
-            Spacer(Modifier.height(8.dp))
         }
 
-        // Reviews section
         items(details.guest_reviews.reviews_objects) { review ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 6.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F8F8))
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Column(Modifier.padding(12.dp)) {
-                    Text("${review.username} (${review.country})", fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(review.review_text)
+                Column(modifier = Modifier.padding(16.dp)) {
+                    // Header with username and country
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            review.username,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            review.country,
+                            fontSize = 14.sp,
+                            color = Color.Gray
+//                            fontStyle = FontStyle.Italic
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Review text
+                    Text(
+                        review.review_text,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        color = Color.DarkGray
+                    )
                 }
             }
         }
     }
 }
 
-
-
 @Composable
 fun RoomSelectionTab(details: HotelDetails?) {
     if (details == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("No data available")
         }
         return
     }
@@ -423,30 +487,107 @@ fun RoomSelectionTab(details: HotelDetails?) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8F8F8))
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
             ) {
-                Column(Modifier.padding(12.dp)) {
-                    Text(room.room_type, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text("🛏 ${room.room_bed_type}")
-                    Text("👥 Guests: ${room.room_total_number_of_guests}")
-                    Spacer(Modifier.height(4.dp))
-                    Text("Features:", fontWeight = FontWeight.SemiBold)
-                    room.room_features.forEach { feature ->
-                        Text("• $feature")
-                    }
-                    Spacer(Modifier.height(8.dp))
+                Column(modifier = Modifier.padding(16.dp)) {
+                    // Room type
                     Text(
-                        text = "₱${room.room_price_for_one_night} / night",
+                        room.room_type,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF4CAF50)
+                        fontSize = 18.sp,
+                        color = Color(0xFF2E7D32)
                     )
-                    Spacer(Modifier.height(8.dp))
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Room details in two columns
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.Star, // You can replace with bed icon if available
+                                    contentDescription = "Bed",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = Color.Gray
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    room.room_bed_type,
+                                    fontSize = 14.sp,
+                                    color = Color.Gray
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.Person, // You can replace with people icon if available
+                                    contentDescription = "Guests",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = Color.Gray
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    "Guests: ${room.room_total_number_of_guests}",
+                                    fontSize = 14.sp,
+                                    color = Color.Gray
+                                )
+                            }
+                        }
+
+                        // Price
+                        Text(
+                            "₱${room.room_price_for_one_night}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            color = Color(0xFF4CAF50)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Features
+                    Text(
+                        "Features:",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+
+                    Column {
+                        room.room_features.forEach { feature ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("•", color = Color(0xFF4CAF50))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    feature,
+                                    fontSize = 14.sp,
+                                    color = Color.DarkGray
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Book button
                     Button(
                         onClick = { /* TODO: Booking action */ },
-                        modifier = Modifier.align(Alignment.End)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
                     ) {
-                        Text("Book Now")
+                        Text(
+                            "Book Now",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -454,42 +595,10 @@ fun RoomSelectionTab(details: HotelDetails?) {
     }
 }
 
-
-
-
 @Preview(showBackground = true)
 @Composable
 fun HomepagePreview() {
     TheAlpsHotelTheme {
-        Homepage(rememberNavController())
+        Homepage(rememberNavController(), emptyList())
     }
 }
-
-
-
-data class HotelDetails(
-    val hotel_id: Int,
-    val hotel_name: String,
-    val guest_reviews: GuestReviews,
-    val rooms: List<Room>
-)
-
-data class GuestReviews(
-    val ratings_categories: List<Map<String, Double>>,
-    val reviews_objects: List<ReviewObject>
-)
-
-data class ReviewObject(
-    val username: String,
-    val country: String,
-    val review_text: String
-)
-
-data class Room(
-    val room_id: Int,
-    val room_type: String,
-    val room_bed_type: String,
-    val room_total_number_of_guests: Int,
-    val room_features: List<String>,
-    val room_price_for_one_night: Double
-)
