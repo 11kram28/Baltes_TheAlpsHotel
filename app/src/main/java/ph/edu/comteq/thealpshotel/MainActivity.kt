@@ -5,21 +5,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -35,7 +36,9 @@ import androidx.navigation.compose.rememberNavController
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.google.gson.Gson
+import kotlin.math.ceil
 import ph.edu.comteq.thealpshotel.ui.theme.TheAlpsHotelTheme
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,28 +46,60 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TheAlpsHotelTheme {
-                val navController = rememberNavController()
-                var hotels by remember { mutableStateOf(emptyList<Hotel>()) }
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = Color.White
+                ) {
+                    val navController = rememberNavController()
+                    var hotels by remember { mutableStateOf(emptyList<Hotel>()) }
 
-                // Load JSON from assets once
-                val context = LocalContext.current
-                LaunchedEffect(Unit) {
-                    val json = context.assets.open("hotels.json").bufferedReader().use { it.readText() }
-                    hotels = Gson().fromJson(json, Array<Hotel>::class.java).toList()
-                }
+                    // Load JSON from assets once
+                    val context = LocalContext.current
+                    LaunchedEffect(Unit) {
+                        val json = context.assets.open("hotels.json").bufferedReader().use { it.readText() }
+                        hotels = Gson().fromJson(json, Array<Hotel>::class.java).toList()
+                    }
 
-                NavHost(navController = navController, startDestination = "home") {
-                    composable("home") {
-                        Homepage(navController = navController, hotels = hotels)
-                    }
-                    composable("profile") {
-                        ProfileScreen(navController = navController)
-                    }
-                    composable("hotels_details_screen/{hotelId}") { backStackEntry ->
-                        val hotelId = backStackEntry.arguments?.getString("hotelId")?.toInt()
-                        val hotel = hotels.find { it.hotel_id == hotelId }
-                        hotel?.let {
-                            HotelDetailsScreen(navController, it)
+                    NavHost(navController = navController, startDestination = "home") {
+                        composable("home") {
+                            Homepage(navController = navController, hotels = hotels)
+                        }
+                        composable("profile") {
+                            ProfileScreen(navController = navController)
+                        }
+                        composable("hotels_details_screen/{hotelId}") { backStackEntry ->
+                            val hotelId = backStackEntry.arguments?.getString("hotelId")?.toInt()
+                            val hotel = hotels.find { it.hotel_id == hotelId }
+                            hotel?.let {
+                                HotelDetailsScreen(navController, it)
+                            }
+                        }
+                        composable("booking_confirm/{hotelId}/{roomId}") { backStackEntry ->
+                            val hotelId = backStackEntry.arguments?.getString("hotelId")?.toInt()
+                            val roomId = backStackEntry.arguments?.getString("roomId")?.toInt()
+                            val hotel = hotels.find { it.hotel_id == hotelId }
+                            // Load hotel details to get room information
+                            val context = LocalContext.current
+                            var details by remember { mutableStateOf<HotelDetails?>(null) }
+
+                            LaunchedEffect(hotelId) {
+                                try {
+                                    val fileName = "hotels_details.$hotelId.json"
+                                    val json = context.assets.open(fileName).bufferedReader().use { it.readText() }
+                                    details = Gson().fromJson(json, HotelDetails::class.java)
+                                } catch (e: Exception) {
+                                    e.printStackTrace()
+                                }
+                            }
+
+                            hotel?.let {
+                                BookingConfirmScreen(navController, it, roomId, details)
+                            }
+                        }
+
+
+                        composable("my_bookings") {
+                            MyBookingsScreen(navController = navController)
                         }
                     }
                 }
@@ -86,23 +121,13 @@ fun Homepage(navController: NavController, hotels: List<Hotel>) {
 
     Scaffold(
         topBar = {
-            Surface(
-                color = Color(0xFF4CAF50),
-                shadowElevation = 4.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            TopAppBar(
+                title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "The Alps Hotel",
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Image(
@@ -111,7 +136,20 @@ fun Homepage(navController: NavController, hotels: List<Hotel>) {
                             modifier = Modifier.width(40.dp)
                         )
                     }
+                },
+                actions = {
 
+                    // Booking Icon
+                    Icon(
+                        painter = painterResource(R.drawable.bookmarks_icon),
+                        contentDescription = "My Bookings",
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clickable { navController.navigate("my_bookings") }
+                            .padding(end = 8.dp)
+                    )
+
+                    // Profile Icon
                     Icon(
                         imageVector = Icons.Filled.Person,
                         contentDescription = "User Icon",
@@ -120,11 +158,21 @@ fun Homepage(navController: NavController, hotels: List<Hotel>) {
                             .clickable { navController.navigate("profile") },
                         tint = Color.White
                     )
-                }
-            }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color(0xFF4CAF50),
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White
+                )
+            )
         }
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .background(Color.White)
+        ) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -157,7 +205,8 @@ fun HotelCard(hotel: Hotel, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable { onClick() }
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = Color.White)
     ) {
         Row(
             modifier = Modifier
@@ -183,13 +232,15 @@ fun HotelCard(hotel: Hotel, onClick: () -> Unit) {
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    color = Color.Black
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = hotel.hotel_rating.toString(),
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
                     )
                     repeat(singleRating) {
                         Icon(
@@ -238,7 +289,12 @@ fun ProfileScreen(navController: NavController) {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color(0xFF4CAF50),
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White
+                )
             )
         }
     ) { innerPadding ->
@@ -246,6 +302,7 @@ fun ProfileScreen(navController: NavController) {
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()
+                .background(Color.White)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
@@ -259,7 +316,7 @@ fun ProfileScreen(navController: NavController) {
             )
 
             Spacer(modifier = Modifier.height(16.dp))
-            Text("Mark Vincent Baltes", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Mark Vincent Baltes", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.Black)
             Spacer(modifier = Modifier.height(8.dp))
             Text("Developer", fontSize = 18.sp, color = Color.Gray)
             Spacer(modifier = Modifier.height(16.dp))
@@ -302,16 +359,51 @@ fun HotelDetailsScreen(navController: NavController, hotel: Hotel) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(hotel.hotel_name) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "The Alps Hotel",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Image(
+                            painter = painterResource(R.drawable.france_national_flag),
+                            contentDescription = "Flag Logo",
+                            modifier = Modifier.width(40.dp)
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                     }
-                }
+                },
+                actions = {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = "User Icon",
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clickable { navController.navigate("profile") },
+                        tint = Color.White
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color(0xFF4CAF50),
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White
+                )
             )
         }
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .background(Color.White)
+        ) {
             if (isLoading) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -320,7 +412,11 @@ fun HotelDetailsScreen(navController: NavController, hotel: Hotel) {
                     CircularProgressIndicator()
                 }
             } else {
-                TabRow(selectedTabIndex = selectedTab) {
+                TabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = Color.White,
+                    contentColor = Color.Black
+                ) {
                     tabs.forEachIndexed { index, title ->
                         Tab(
                             selected = selectedTab == index,
@@ -328,7 +424,8 @@ fun HotelDetailsScreen(navController: NavController, hotel: Hotel) {
                             text = {
                                 Text(
                                     text = title,
-                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal
+                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedTab == index) Color.Black else Color.Gray
                                 )
                             }
                         )
@@ -336,8 +433,8 @@ fun HotelDetailsScreen(navController: NavController, hotel: Hotel) {
                 }
 
                 when (selectedTab) {
-                    0 -> GuestReviewTab(details)
-                    1 -> RoomSelectionTab(details)
+                    0 -> GuestReviewTab(details, hotel.hotel_name)
+                    1 -> RoomSelectionTab(details, hotel.hotel_name, navController, hotel)
                 }
             }
         }
@@ -345,13 +442,13 @@ fun HotelDetailsScreen(navController: NavController, hotel: Hotel) {
 }
 
 @Composable
-fun GuestReviewTab(details: HotelDetails?) {
+fun GuestReviewTab(details: HotelDetails?, hotelName: String) {
     if (details == null) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            Text("No data available")
+            Text("No data available", color = Color.Black)
         }
         return
     }
@@ -359,15 +456,28 @@ fun GuestReviewTab(details: HotelDetails?) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.White)
             .padding(16.dp)
     ) {
         item {
+            Text(
+                text = hotelName,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = Color.Black
+            )
+
             // Overall Ratings Section
             Text(
                 "Overall Ratings",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 8.dp),
+                color = Color.Black
             )
 
             Card(
@@ -388,7 +498,8 @@ fun GuestReviewTab(details: HotelDetails?) {
                             Text(
                                 entry.key,
                                 fontWeight = FontWeight.Medium,
-                                fontSize = 16.sp
+                                fontSize = 16.sp,
+                                color = Color.Black
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -415,50 +526,63 @@ fun GuestReviewTab(details: HotelDetails?) {
 
             // Guest Reviews Section
             Text(
-                "Guest Reviews",
+                "Reviews",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 8.dp),
+                color = Color.Black
             )
         }
 
-        items(details.guest_reviews.reviews_objects) { review ->
-            Card(
+        // Horizontal Scroll for Reviews
+        item {
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    // Header with username and country
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                items(details.guest_reviews.reviews_objects) { review ->
+                    Card(
+                        modifier = Modifier
+                            .width(300.dp)
+                            .padding(vertical = 6.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
                     ) {
-                        Text(
-                            review.username,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
-                        Text(
-                            review.country,
-                            fontSize = 14.sp,
-                            color = Color.Gray
-//                            fontStyle = FontStyle.Italic
-                        )
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            // Header with username and country
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    review.username,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = Color.Black
+                                )
+                                Text(
+                                    review.country,
+                                    fontSize = 14.sp,
+                                    color = Color.Gray
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Review text
+                            Text(
+                                review.review_text,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                color = Color.DarkGray,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Review text
-                    Text(
-                        review.review_text,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        color = Color.DarkGray
-                    )
                 }
             }
         }
@@ -466,13 +590,13 @@ fun GuestReviewTab(details: HotelDetails?) {
 }
 
 @Composable
-fun RoomSelectionTab(details: HotelDetails?) {
+fun RoomSelectionTab(details: HotelDetails?, hotelName: String, navController: NavController, hotel: Hotel) {
     if (details == null) {
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            Text("No data available")
+            Text("No data available", color = Color.Black)
         }
         return
     }
@@ -480,13 +604,31 @@ fun RoomSelectionTab(details: HotelDetails?) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.White)
             .padding(16.dp)
     ) {
+        item {
+            // Hotel name centered inside the tab
+            Text(
+                text = hotelName,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = Color.Black
+            )
+        }
+
         items(details.rooms) { room ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = 8.dp)
+                    .clickable {
+                        navController.navigate("booking_confirm/${hotel.hotel_id}/${room.room_id}")
+                    },
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
             ) {
@@ -509,7 +651,7 @@ fun RoomSelectionTab(details: HotelDetails?) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Filled.Star, // You can replace with bed icon if available
+                                    Icons.Filled.Star,
                                     contentDescription = "Bed",
                                     modifier = Modifier.size(16.dp),
                                     tint = Color.Gray
@@ -526,7 +668,7 @@ fun RoomSelectionTab(details: HotelDetails?) {
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    Icons.Filled.Person, // You can replace with people icon if available
+                                    Icons.Filled.Person,
                                     contentDescription = "Guests",
                                     modifier = Modifier.size(16.dp),
                                     tint = Color.Gray
@@ -542,7 +684,7 @@ fun RoomSelectionTab(details: HotelDetails?) {
 
                         // Price
                         Text(
-                            "₱${room.room_price_for_one_night}",
+                            "₱${String.format("%.0f", room.room_price_for_one_night)}",
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
                             color = Color(0xFF4CAF50)
@@ -556,7 +698,8 @@ fun RoomSelectionTab(details: HotelDetails?) {
                         "Features:",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        modifier = Modifier.padding(bottom = 4.dp),
+                        color = Color.Black
                     )
 
                     Column {
@@ -571,23 +714,6 @@ fun RoomSelectionTab(details: HotelDetails?) {
                                 )
                             }
                         }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Book button
-                    Button(
-                        onClick = { /* TODO: Booking action */ },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
-                    ) {
-                        Text(
-                            "Book Now",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
                     }
                 }
             }
